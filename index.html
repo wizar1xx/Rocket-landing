@@ -2,26 +2,29 @@
 <html lang="ru">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="МАИ САУ РН">
 <title>МАИ — Инженерный 2.5D симулятор посадки возвращаемой ступени</title>
 <style>
   :root {
     --bg: #070b14; --panel: #0f1624; --border: #1e293b;
     --accent: #38bdf8; --text: #f1f5f9; --muted: #94a3b8;
   }
-  * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', Roboto, Arial, sans-serif; }
-  body { background: var(--bg); color: var(--text); display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif; }
+  body { background: var(--bg); color: var(--text); display: flex; flex-direction: column; height: 100vh; height: 100dvh; overflow: hidden; }
   header {
     background: linear-gradient(90deg, #0f172a 0%, #172554 100%);
-    border-bottom: 1px solid #1e3a8a; padding: 10px 20px; display: flex; justify-content: space-between; align-items: center;
+    border-bottom: 1px solid #1e3a8a; padding: 8px 16px; display: flex; justify-content: space-between; align-items: center; flex-shrink: 0;
   }
-  header h1 { font-size: 15px; font-weight: 700; letter-spacing: 0.4px; color: #fff; display: flex; align-items: center; gap: 10px; }
-  .badge-mai { background: #0284c7; color: #fff; padding: 2px 8px; border-radius: 4px; font-size: 11px; font-weight: 800; }
-  header span.ver { font-size: 12px; color: #7dd3fc; background: rgba(56,189,248,0.12); padding: 4px 12px; border-radius: 12px; border: 1px solid rgba(56,189,248,0.3); }
+  header h1 { font-size: 14px; font-weight: 700; color: #fff; display: flex; align-items: center; gap: 8px; }
+  .badge-mai { background: #0284c7; color: #fff; padding: 2px 7px; border-radius: 4px; font-size: 11px; font-weight: 800; }
+  header span.ver { font-size: 11px; color: #7dd3fc; background: rgba(56,189,248,0.12); padding: 3px 10px; border-radius: 12px; border: 1px solid rgba(56,189,248,0.3); white-space: nowrap; }
   .main { display: grid; grid-template-columns: 300px 1fr 330px; flex: 1; overflow: hidden; }
   .sidebar { background: var(--panel); border-right: 1px solid var(--border); padding: 12px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
   .sidebar.right { border-right: none; border-left: 1px solid var(--border); }
-  .card { background: rgba(7, 11, 20, 0.75); border: 1px solid var(--border); border-radius: 8px; padding: 10px; box-shadow: inset 0 1px 0 rgba(255,255,255,0.03); }
+  .card { background: rgba(7, 11, 20, 0.75); border: 1px solid var(--border); border-radius: 8px; padding: 10px; }
   .card h2 { font-size: 11px; text-transform: uppercase; letter-spacing: 0.9px; color: var(--accent); margin-bottom: 8px; }
   .control-group { margin-bottom: 8px; }
   .control-group label { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); margin-bottom: 3px; }
@@ -29,37 +32,46 @@
   input[type=range] { width: 100%; accent-color: var(--accent); cursor: pointer; }
   .checkbox-row { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text); margin-top: 5px; cursor: pointer; }
   .btn-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-  button { padding: 8px 10px; border: none; border-radius: 6px; font-size: 13px; font-weight: 600; cursor: pointer; color: #fff; transition: 0.15s; }
-  .btn-primary { background: linear-gradient(180deg, #0ea5e9, #0284c7); box-shadow: 0 2px 10px rgba(2,132,199,0.35); }
-  .btn-primary:hover { filter: brightness(1.1); }
+  button { padding: 9px 10px; border: none; border-radius: 6px; font-size: 13px; font-weight: 600; cursor: pointer; color: #fff; }
+  .btn-primary { background: linear-gradient(180deg, #0ea5e9, #0284c7); }
   .btn-secondary { background: #334155; }
-  .btn-secondary:hover { background: #475569; }
   .btn-presets { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 5px; margin-top: 6px; }
-  .btn-presets button { font-size: 11px; padding: 5px 4px; background: #1e293b; border: 1px solid #334155; }
-  .btn-presets button:hover { border-color: var(--accent); color: #7dd3fc; }
+  .btn-presets button { font-size: 11px; padding: 6px 4px; background: #1e293b; border: 1px solid #334155; }
   .viewport { position: relative; display: flex; flex-direction: column; background: #04070e; }
   canvas#simCanvas { width: 100%; height: 100%; display: block; }
-  .hud-overlay { position: absolute; top: 12px; left: 12px; right: 12px; display: flex; justify-content: space-between; pointer-events: none; }
-  .hud-box { background: rgba(15, 22, 36, 0.82); backdrop-filter: blur(8px); border: 1px solid rgba(56,189,248,0.25); border-radius: 8px; padding: 8px 12px; font-size: 12px; line-height: 1.5; }
-  .status-banner { position: absolute; bottom: 28px; left: 50%; transform: translateX(-50%); padding: 12px 24px; border-radius: 10px; font-weight: 700; font-size: 14px; background: rgba(15, 22, 36, 0.94); backdrop-filter: blur(8px); border: 1px solid var(--border); display: none; text-align: center; box-shadow: 0 12px 30px rgba(0,0,0,0.65); }
+  .hud-overlay { position: absolute; top: 8px; left: 8px; right: 8px; display: flex; justify-content: space-between; gap: 6px; pointer-events: none; }
+  .hud-box { background: rgba(15, 22, 36, 0.82); backdrop-filter: blur(8px); border: 1px solid rgba(56,189,248,0.25); border-radius: 8px; padding: 6px 10px; font-size: 11px; line-height: 1.4; }
+  .status-banner { position: absolute; bottom: 16px; left: 50%; transform: translateX(-50%); width: 88%; max-width: 420px; padding: 10px 16px; border-radius: 10px; font-weight: 700; font-size: 13px; background: rgba(15, 22, 36, 0.95); border: 1px solid var(--border); display: none; text-align: center; }
   .telemetry-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-  .metric { background: #090e1a; padding: 7px 9px; border-radius: 6px; border: 1px solid #1e293b; }
+  .metric { background: #090e1a; padding: 6px 8px; border-radius: 6px; border: 1px solid #1e293b; }
   .metric .m-title { font-size: 10px; color: var(--muted); text-transform: uppercase; }
-  .metric .m-val { font-size: 14px; font-weight: 700; margin-top: 2px; font-variant-numeric: tabular-nums; }
-  .chart-box { margin-top: 7px; }
+  .metric .m-val { font-size: 13px; font-weight: 700; margin-top: 2px; }
+  .chart-box { margin-top: 6px; }
   .chart-title { font-size: 11px; color: var(--muted); margin-bottom: 3px; display: flex; justify-content: space-between; }
-  canvas.graph { width: 100%; height: 86px; background: #060a14; border: 1px solid #1e293b; border-radius: 6px; display: block; }
+  canvas.graph { width: 100%; height: 80px; background: #060a14; border: 1px solid #1e293b; border-radius: 6px; display: block; }
   .legend-row { display: flex; gap: 10px; font-size: 11px; color: var(--muted); margin-top: 6px; flex-wrap: wrap; }
   .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 4px; }
+  .mobile-tabs { display: none; background: #0b1120; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); flex-shrink: 0; }
+  .mobile-tabs button { flex: 1; background: transparent; border-radius: 0; font-size: 12px; padding: 9px 4px; color: var(--muted); border-bottom: 2px solid transparent; }
+  .mobile-tabs button.active { color: var(--accent); border-bottom-color: var(--accent); background: rgba(56,189,248,0.08); }
+  @media (max-width: 920px) {
+    header h1 { font-size: 12px; }
+    .main { display: flex; flex-direction: column; }
+    .viewport { order: 1; height: 47vh; flex-shrink: 0; }
+    .mobile-tabs { order: 2; display: flex; }
+    .sidebar { order: 3; width: 100%; flex: 1; border-right: none; border-left: none; display: none; padding-bottom: 24px; }
+    .sidebar.mobile-active { display: flex; }
+    .hud-right-hide { display: none; }
+  }
 </style>
 </head>
 <body>
 <header>
-  <h1><span class="badge-mai">МАИ</span> САУ посадки возвращаемой ступени РН (Уравнение Мещерского + Каскадный ПИД)</h1>
-  <span class="ver">2.5D Инженерный стенд v2.1</span>
+  <h1><span class="badge-mai">МАИ</span> САУ посадки ступени РН (Мещерский + ПИД)</h1>
+  <span class="ver">Стенд v2.2 Mobile</span>
 </header>
 <div class="main">
-  <div class="sidebar">
+  <div class="sidebar mobile-active" id="panelControls">
     <div class="card">
       <h2>Управление испытанием</h2>
       <div class="btn-row">
@@ -119,12 +131,16 @@
   <div class="viewport">
     <canvas id="simCanvas"></canvas>
     <div class="hud-overlay">
-      <div class="hud-box" id="hudLeft">Режим: <b>ОЖИДАНИЕ</b><br>Точка зажигания: <b id="hudBurnH">—</b></div>
-      <div class="hud-box">Сухая масса: <b>22 000 кг</b> | Текущая: <b id="hudMass">26 500 кг</b><br>Тяга ЖРД: <b>650 кН</b> | УВТ: <b>±15°</b></div>
+      <div class="hud-box" id="hudLeft">Режим: <b>ОЖИДАНИЕ</b><br>Зажигание: <b id="hudBurnH">—</b></div>
+      <div class="hud-box hud-right-hide">Сухая масса: <b>22 000 кг</b> | Текущая: <b id="hudMass">26 500 кг</b><br>Тяга ЖРД: <b>650 кН</b> | УВТ: <b>±15°</b></div>
     </div>
     <div class="status-banner" id="statusBanner"></div>
   </div>
-  <div class="sidebar right">
+  <div class="mobile-tabs">
+    <button class="active" id="tabCtrl" onclick="switchTab('ctrl')">Пуск и Настройки</button>
+    <button id="tabTel" onclick="switchTab('tel')">Телеметрия и Графики</button>
+  </div>
+  <div class="sidebar right" id="panelTelemetry">
     <div class="card">
       <h2>Бортовая телеметрия</h2>
       <div class="telemetry-grid">
@@ -151,6 +167,18 @@ const G = 9.81, DRY_MASS = 22000, MAX_THRUST = 650000, MIN_THROTTLE = 0.35;
 const ISP = 285, ROCKET_HEIGHT = 42, ROCKET_WIDTH = 3.7, MAX_GIMBAL = 15 * Math.PI / 180;
 const CD_X = 0.85, CD_Y = 0.65, RHO = 1.225;
 let sim = {}, running = false, lastTime = 0;
+function switchTab(tab) {
+  const pCtrl = document.getElementById('panelControls'), pTel = document.getElementById('panelTelemetry');
+  const tCtrl = document.getElementById('tabCtrl'), tTel = document.getElementById('tabTel');
+  if (tab === 'ctrl') {
+    pCtrl.classList.add('mobile-active'); pTel.classList.remove('mobile-active');
+    tCtrl.classList.add('active'); tTel.classList.remove('active');
+  } else {
+    pTel.classList.add('mobile-active'); pCtrl.classList.remove('mobile-active');
+    tTel.classList.add('active'); tCtrl.classList.remove('active');
+    setTimeout(drawCharts, 30);
+  }
+}
 const stars = Array.from({ length: 75 }, () => ({
   x: Math.random(), y: Math.random() * 0.55, r: 0.6 + Math.random() * 1.4, a: 0.3 + Math.random() * 0.7
 }));
@@ -240,7 +268,6 @@ function stepPhysics(dt) {
     if (sim.fuel === 0) { thrust = 0; sim.throttle = 0; }
   }
   const relVx = sim.vx - windVx;
-  // Аэродинамическое сопротивление + подъемная (планирующая) сила корпуса при отклонении тангажа
   const fLiftX = 0.5 * RHO * 1.35 * (ROCKET_HEIGHT * ROCKET_WIDTH) * Math.abs(sim.vy) * Math.sin(sim.theta) * 0.55;
   const fAeroX = -0.5 * RHO * CD_X * (ROCKET_HEIGHT * ROCKET_WIDTH) * relVx * Math.abs(relVx) * 0.11 + fLiftX;
   const fAeroY = -0.5 * RHO * CD_Y * (Math.PI * (ROCKET_WIDTH / 2) ** 2) * sim.vy * Math.abs(sim.vy);
@@ -321,7 +348,7 @@ function updateTelemetry() {
   document.getElementById('chValV').textContent = sim.vy.toFixed(1) + ' м/с';
   document.getElementById('chValT').textContent = Math.round(sim.throttle * 100) + '%';
   const mT = sim.landed ? 'ЗАВЕРШЕНО' : (sim.engineStarted ? 'ТОРМОЖЕНИЕ (ЖРД)' : 'АЭРОДИНАМИЧЕСКИЙ СПУСК');
-  document.getElementById('hudLeft').innerHTML = `Режим: <b style="color:${sim.engineStarted ? '#f59e0b' : '#38bdf8'}">${mT}</b><br>Высота зажигания: <b>${sim.burnAlt.toFixed(0)} м</b>`;
+  document.getElementById('hudLeft').innerHTML = `Режим: <b style="color:${sim.engineStarted ? '#f59e0b' : '#38bdf8'}">${mT}</b><br>Зажигание: <b>${sim.burnAlt.toFixed(0)} м</b>`;
 }
 function drawArrow(x1, y1, x2, y2, color, label) {
   const ang = Math.atan2(y2 - y1, x2 - x1), len = Math.hypot(x2 - x1, y2 - y1);
