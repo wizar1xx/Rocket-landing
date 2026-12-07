@@ -1,0 +1,508 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>МАИ — Инженерный 2.5D симулятор посадки возвращаемой ступени</title>
+<style>
+  :root {
+    --bg: #070b14; --panel: #0f1624; --border: #1e293b;
+    --accent: #38bdf8; --text: #f1f5f9; --muted: #94a3b8;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', Roboto, Arial, sans-serif; }
+  body { background: var(--bg); color: var(--text); display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
+  header {
+    background: linear-gradient(90deg, #0f172a 0%, #172554 100%);
+    border-bottom: 1px solid #1e3a8a; padding: 10px 20px; display: flex; justify-content: space-between; align-items: center;
+  }
+  header h1 { font-size: 15px; font-weight: 700; letter-spacing: 0.4px; color: #fff; display: flex; align-items: center; gap: 10px; }
+  .badge-mai { background: #0284c7; color: #fff; padding: 2px 8px; border-radius: 4px; font-size: 11px; font-weight: 800; }
+  header span.ver { font-size: 12px; color: #7dd3fc; background: rgba(56,189,248,0.12); padding: 4px 12px; border-radius: 12px; border: 1px solid rgba(56,189,248,0.3); }
+  .main { display: grid; grid-template-columns: 300px 1fr 330px; flex: 1; overflow: hidden; }
+  .sidebar { background: var(--panel); border-right: 1px solid var(--border); padding: 12px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
+  .sidebar.right { border-right: none; border-left: 1px solid var(--border); }
+  .card { background: rgba(7, 11, 20, 0.75); border: 1px solid var(--border); border-radius: 8px; padding: 10px; box-shadow: inset 0 1px 0 rgba(255,255,255,0.03); }
+  .card h2 { font-size: 11px; text-transform: uppercase; letter-spacing: 0.9px; color: var(--accent); margin-bottom: 8px; }
+  .control-group { margin-bottom: 8px; }
+  .control-group label { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); margin-bottom: 3px; }
+  .control-group label b { color: var(--text); font-variant-numeric: tabular-nums; }
+  input[type=range] { width: 100%; accent-color: var(--accent); cursor: pointer; }
+  .checkbox-row { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text); margin-top: 5px; cursor: pointer; }
+  .btn-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  button { padding: 8px 10px; border: none; border-radius: 6px; font-size: 13px; font-weight: 600; cursor: pointer; color: #fff; transition: 0.15s; }
+  .btn-primary { background: linear-gradient(180deg, #0ea5e9, #0284c7); box-shadow: 0 2px 10px rgba(2,132,199,0.35); }
+  .btn-primary:hover { filter: brightness(1.1); }
+  .btn-secondary { background: #334155; }
+  .btn-secondary:hover { background: #475569; }
+  .btn-presets { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 5px; margin-top: 6px; }
+  .btn-presets button { font-size: 11px; padding: 5px 4px; background: #1e293b; border: 1px solid #334155; }
+  .btn-presets button:hover { border-color: var(--accent); color: #7dd3fc; }
+  .viewport { position: relative; display: flex; flex-direction: column; background: #04070e; }
+  canvas#simCanvas { width: 100%; height: 100%; display: block; }
+  .hud-overlay { position: absolute; top: 12px; left: 12px; right: 12px; display: flex; justify-content: space-between; pointer-events: none; }
+  .hud-box { background: rgba(15, 22, 36, 0.82); backdrop-filter: blur(8px); border: 1px solid rgba(56,189,248,0.25); border-radius: 8px; padding: 8px 12px; font-size: 12px; line-height: 1.5; }
+  .status-banner { position: absolute; bottom: 28px; left: 50%; transform: translateX(-50%); padding: 12px 24px; border-radius: 10px; font-weight: 700; font-size: 14px; background: rgba(15, 22, 36, 0.94); backdrop-filter: blur(8px); border: 1px solid var(--border); display: none; text-align: center; box-shadow: 0 12px 30px rgba(0,0,0,0.65); }
+  .telemetry-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .metric { background: #090e1a; padding: 7px 9px; border-radius: 6px; border: 1px solid #1e293b; }
+  .metric .m-title { font-size: 10px; color: var(--muted); text-transform: uppercase; }
+  .metric .m-val { font-size: 14px; font-weight: 700; margin-top: 2px; font-variant-numeric: tabular-nums; }
+  .chart-box { margin-top: 7px; }
+  .chart-title { font-size: 11px; color: var(--muted); margin-bottom: 3px; display: flex; justify-content: space-between; }
+  canvas.graph { width: 100%; height: 86px; background: #060a14; border: 1px solid #1e293b; border-radius: 6px; display: block; }
+  .legend-row { display: flex; gap: 10px; font-size: 11px; color: var(--muted); margin-top: 6px; flex-wrap: wrap; }
+  .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 4px; }
+</style>
+</head>
+<body>
+<header>
+  <h1><span class="badge-mai">МАИ</span> САУ посадки возвращаемой ступени РН (Уравнение Мещерского + Каскадный ПИД)</h1>
+  <span class="ver">2.5D Инженерный стенд v2.1</span>
+</header>
+<div class="main">
+  <div class="sidebar">
+    <div class="card">
+      <h2>Управление испытанием</h2>
+      <div class="btn-row">
+        <button class="btn-primary" id="btnStart">Пуск</button>
+        <button class="btn-secondary" id="btnReset">Сброс</button>
+      </div>
+      <div class="btn-presets">
+        <button onclick="applyPreset('nominal')">Штатный</button>
+        <button onclick="applyPreset('storm')">Шторм</button>
+        <button onclick="applyPreset('offset')">Снос 130м</button>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Начальные условия и среда</h2>
+      <div class="control-group">
+        <label>Начальная высота H₀: <b id="valH">480 м</b></label>
+        <input type="range" id="inH" min="250" max="700" step="10" value="480">
+      </div>
+      <div class="control-group">
+        <label>Боковое смещение X₀: <b id="valX">-60 м</b></label>
+        <input type="range" id="inX" min="-160" max="160" step="5" value="-60">
+      </div>
+      <div class="control-group">
+        <label>Нач. верт. скорость Vy₀: <b id="valVy">-50 м/с</b></label>
+        <input type="range" id="inVy" min="-90" max="-20" step="5" value="-50">
+      </div>
+      <div class="control-group">
+        <label>Запас топлива m_т: <b id="valFuel">4500 кг</b></label>
+        <input type="range" id="inFuel" min="2200" max="6500" step="100" value="4500">
+      </div>
+      <div class="control-group">
+        <label>Боковой ветер V_в: <b id="valWind">6 м/с</b></label>
+        <input type="range" id="inWind" min="-22" max="22" step="1" value="6">
+      </div>
+      <label class="checkbox-row"><input type="checkbox" id="inWaves" checked> Качка морской платформы (ASDS)</label>
+      <label class="checkbox-row"><input type="checkbox" id="inGusts" checked> Турбулентные порывы ветра</label>
+    </div>
+    <div class="card">
+      <h2>ПИД-регулятор и Визуализация</h2>
+      <div class="control-group">
+        <label>Kp (наведение): <b id="valKp">1.85</b></label>
+        <input type="range" id="inKp" min="0.4" max="3.0" step="0.05" value="1.85">
+      </div>
+      <div class="control-group">
+        <label>Kd (демпфирование): <b id="valKd">2.80</b></label>
+        <input type="range" id="inKd" min="0.5" max="4.5" step="0.1" value="2.8">
+      </div>
+      <label class="checkbox-row"><input type="checkbox" id="inVectors" checked> Векторы сил (Тяга / Аэродинамика)</label>
+      <label class="checkbox-row"><input type="checkbox" id="inTraj" checked> Траектория и прогноз точки посадки</label>
+      <div class="legend-row">
+        <span><i class="dot" style="background:#ef4444"></i>Тяга ЖРД</span>
+        <span><i class="dot" style="background:#38bdf8"></i>Сопротивление</span>
+        <span><i class="dot" style="background:#22c55e"></i>Траектория</span>
+      </div>
+    </div>
+  </div>
+  <div class="viewport">
+    <canvas id="simCanvas"></canvas>
+    <div class="hud-overlay">
+      <div class="hud-box" id="hudLeft">Режим: <b>ОЖИДАНИЕ</b><br>Точка зажигания: <b id="hudBurnH">—</b></div>
+      <div class="hud-box">Сухая масса: <b>22 000 кг</b> | Текущая: <b id="hudMass">26 500 кг</b><br>Тяга ЖРД: <b>650 кН</b> | УВТ: <b>±15°</b></div>
+    </div>
+    <div class="status-banner" id="statusBanner"></div>
+  </div>
+  <div class="sidebar right">
+    <div class="card">
+      <h2>Бортовая телеметрия</h2>
+      <div class="telemetry-grid">
+        <div class="metric"><div class="m-title">Высота (H)</div><div class="m-val" id="telH">480.0 м</div></div>
+        <div class="metric"><div class="m-title">Скорость (Vy)</div><div class="m-val" id="telVy">-50.0 м/с</div></div>
+        <div class="metric"><div class="m-title">Смещение (ΔX)</div><div class="m-val" id="telX">-60.0 м</div></div>
+        <div class="metric"><div class="m-title">Тангаж (θ)</div><div class="m-val" id="telAngle">0.0°</div></div>
+        <div class="metric"><div class="m-title">Топливо</div><div class="m-val" id="telFuel">100%</div></div>
+        <div class="metric"><div class="m-title">Перегрузка</div><div class="m-val" id="telG">1.00 g</div></div>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Графики телеметрии</h2>
+      <div class="chart-box"><div class="chart-title"><span>Высота H(t)</span><b id="chValH" style="color:#38bdf8">480 м</b></div><canvas class="graph" id="chartH"></canvas></div>
+      <div class="chart-box"><div class="chart-title"><span>Верт. скорость Vy(t)</span><b id="chValV" style="color:#22c55e">-50 м/с</b></div><canvas class="graph" id="chartV"></canvas></div>
+      <div class="chart-box"><div class="chart-title"><span>Дросселирование ЖРД (%)</span><b id="chValT" style="color:#f59e0b">0%</b></div><canvas class="graph" id="chartT"></canvas></div>
+    </div>
+  </div>
+</div>
+<script>
+const canvas = document.getElementById('simCanvas');
+const ctx = canvas.getContext('2d');
+const G = 9.81, DRY_MASS = 22000, MAX_THRUST = 650000, MIN_THROTTLE = 0.35;
+const ISP = 285, ROCKET_HEIGHT = 42, ROCKET_WIDTH = 3.7, MAX_GIMBAL = 15 * Math.PI / 180;
+const CD_X = 0.85, CD_Y = 0.65, RHO = 1.225;
+let sim = {}, running = false, lastTime = 0;
+const stars = Array.from({ length: 75 }, () => ({
+  x: Math.random(), y: Math.random() * 0.55, r: 0.6 + Math.random() * 1.4, a: 0.3 + Math.random() * 0.7
+}));
+const clouds = Array.from({ length: 6 }, (_, i) => ({
+  x: (i / 6) * 1.2 - 0.1, y: 0.18 + (i % 3) * 0.14, w: 120 + (i % 4) * 45, h: 24 + (i % 2) * 10, spd: 0.004 + (i % 3) * 0.002
+}));
+const windStreaks = Array.from({ length: 24 }, () => ({
+  x: Math.random(), y: Math.random() * 0.88, len: 25 + Math.random() * 45
+}));
+[['inH','valH',' м'],['inX','valX',' м'],['inVy','valVy',' м/с'],
+ ['inFuel','valFuel',' кг'],['inWind','valWind',' м/с'],['inKp','valKp',''],['inKd','valKd','']
+].forEach(([id, valId, unit]) => {
+  const el = document.getElementById(id);
+  el.addEventListener('input', () => {
+    document.getElementById(valId).textContent = Number(el.value).toFixed(id.startsWith('inK') ? 2 : 0) + unit;
+    if (!running && sim.t === 0) resetSim();
+  });
+});
+function setVal(id, v, unit) {
+  document.getElementById(id).value = v;
+  document.getElementById('val' + id.slice(2)).textContent = Number(v).toFixed(id.startsWith('inK') ? 2 : 0) + unit;
+}
+function applyPreset(type) {
+  if (type === 'nominal') {
+    setVal('inH', 480, ' м'); setVal('inX', -60, ' м'); setVal('inVy', -50, ' м/с');
+    setVal('inFuel', 4500, ' кг'); setVal('inWind', 6, ' м/с');
+    setVal('inKp', 1.85, ''); setVal('inKd', 2.80, '');
+    document.getElementById('inWaves').checked = true; document.getElementById('inGusts').checked = false;
+  } else if (type === 'storm') {
+    setVal('inH', 600, ' м'); setVal('inX', -95, ' м'); setVal('inVy', -60, ' м/с');
+    setVal('inFuel', 5200, ' кг'); setVal('inWind', 18, ' м/с');
+    setVal('inKp', 2.10, ''); setVal('inKd', 3.10, '');
+    document.getElementById('inWaves').checked = true; document.getElementById('inGusts').checked = true;
+  } else {
+    setVal('inH', 600, ' м'); setVal('inX', 130, ' м'); setVal('inVy', -50, ' м/с');
+    setVal('inFuel', 5200, ' кг'); setVal('inWind', -10, ' м/с');
+    setVal('inKp', 2.00, ''); setVal('inKd', 3.00, '');
+    document.getElementById('inWaves').checked = true; document.getElementById('inGusts').checked = true;
+  }
+  resetSim();
+}
+function resetSim() {
+  running = false;
+  document.getElementById('btnStart').textContent = 'Пуск';
+  document.getElementById('statusBanner').style.display = 'none';
+  const h0 = Number(document.getElementById('inH').value), x0 = Number(document.getElementById('inX').value);
+  const vy0 = Number(document.getElementById('inVy').value), fuel0 = Number(document.getElementById('inFuel').value);
+  sim = {
+    t: 0, x: x0, y: h0, vx: 0, vy: vy0, theta: (x0 > 0 ? -0.15 : 0.15), omega: 0,
+    fuel: fuel0, fuelMax: fuel0, throttle: 0, gimbal: 0, engineStarted: false, landed: false,
+    gLoad: 1.0, platX: 0, platY: 0, platAngle: 0, burnAlt: 0,
+    thrustVec: { x: 0, y: 0 }, aeroVec: { x: 0, y: 0 }, path: [],
+    particles: [], smoke: [], history: { t: [], h: [], vy: [], throttle: [] }
+  };
+  updateTelemetry(); drawScene(); drawCharts();
+}
+function stepPhysics(dt) {
+  if (sim.landed) return;
+  sim.t += dt;
+  if (document.getElementById('inWaves').checked) {
+    sim.platX = 6 * Math.sin(sim.t * 0.7);
+    sim.platY = 1.6 * Math.sin(sim.t * 1.15);
+    sim.platAngle = 0.04 * Math.cos(sim.t * 1.15);
+  } else { sim.platX = 0; sim.platY = 0; sim.platAngle = 0; }
+  const mass = DRY_MASS + sim.fuel;
+  const inertia = (1 / 12) * mass * ROCKET_HEIGHT * ROCKET_HEIGHT;
+  const windVx = Number(document.getElementById('inWind').value) +
+    (document.getElementById('inGusts').checked ? (5 * Math.sin(sim.t * 2.3) + 3 * Math.cos(sim.t * 4.1)) : 0);
+  const effectiveDecel = (MAX_THRUST * 0.85) / mass - G;
+  const relY = sim.y - sim.platY;
+  sim.burnAlt = (sim.vy * sim.vy) / (2 * Math.max(effectiveDecel, 2)) + 28;
+  if (!sim.engineStarted && (relY <= sim.burnAlt || relY < 105)) sim.engineStarted = true;
+  const kp = Number(document.getElementById('inKp').value), kd = Number(document.getElementById('inKd').value);
+  let targetTheta = ((sim.platX - sim.x) * 0.0135 * kp) - (sim.vx * 0.042 * kd) - (windVx * 0.0038);
+  if (relY < 30) targetTheta *= Math.max(0, (relY - 2) / 28);
+  targetTheta = Math.max(-0.42, Math.min(0.42, targetTheta));
+  const errTheta = targetTheta - sim.theta;
+  sim.gimbal = Math.max(-MAX_GIMBAL, Math.min(MAX_GIMBAL, -(errTheta * 3.4 * kp - sim.omega * 1.7 * kd)));
+  if (sim.engineStarted && sim.fuel > 0) {
+    const desiredVy = -Math.max(1.4, Math.sqrt(Math.max(0, 2 * (effectiveDecel * 0.72) * Math.max(0, relY - 2))));
+    sim.throttle = Math.max(MIN_THROTTLE, Math.min(1.0, (mass * G / MAX_THRUST) + (desiredVy - sim.vy) * 0.15));
+  } else sim.throttle = 0;
+  let thrust = 0;
+  if (sim.throttle > 0 && sim.fuel > 0) {
+    thrust = MAX_THRUST * sim.throttle;
+    sim.fuel = Math.max(0, sim.fuel - (thrust / (ISP * G)) * dt);
+    if (sim.fuel === 0) { thrust = 0; sim.throttle = 0; }
+  }
+  const relVx = sim.vx - windVx;
+  // Аэродинамическое сопротивление + подъемная (планирующая) сила корпуса при отклонении тангажа
+  const fLiftX = 0.5 * RHO * 1.35 * (ROCKET_HEIGHT * ROCKET_WIDTH) * Math.abs(sim.vy) * Math.sin(sim.theta) * 0.55;
+  const fAeroX = -0.5 * RHO * CD_X * (ROCKET_HEIGHT * ROCKET_WIDTH) * relVx * Math.abs(relVx) * 0.11 + fLiftX;
+  const fAeroY = -0.5 * RHO * CD_Y * (Math.PI * (ROCKET_WIDTH / 2) ** 2) * sim.vy * Math.abs(sim.vy);
+  const thrustAngle = sim.theta + sim.gimbal;
+  const fTx = thrust * Math.sin(thrustAngle), fTy = thrust * Math.cos(thrustAngle);
+  sim.thrustVec = { x: fTx, y: fTy };
+  sim.aeroVec = { x: fAeroX, y: fAeroY };
+  const ax = (fTx + fAeroX) / mass;
+  const ay = (fTy - mass * G + fAeroY) / mass;
+  let torque = -thrust * Math.sin(sim.gimbal) * (ROCKET_HEIGHT * 0.46) - sim.omega * 125000;
+  if (!sim.engineStarted) torque += (errTheta * 6.5 - sim.omega * 3.2) * 340000;
+  sim.vx += ax * dt; sim.vy += ay * dt; sim.x += sim.vx * dt; sim.y += sim.vy * dt;
+  sim.omega += (torque / inertia) * dt; sim.theta += sim.omega * dt;
+  sim.gLoad = Math.hypot(ax, ay + G) / G;
+  if (thrust > 0) {
+    for (let i = 0; i < 5; i++) {
+      const nX = sim.x - Math.sin(sim.theta) * (ROCKET_HEIGHT * 0.5);
+      const nY = sim.y - Math.cos(sim.theta) * (ROCKET_HEIGHT * 0.5);
+      const ang = sim.theta + sim.gimbal + Math.PI + (Math.random() - 0.5) * 0.16;
+      const spd = 40 + Math.random() * 28;
+      sim.particles.push({ x: nX, y: nY, vx: sim.vx + Math.sin(ang) * spd, vy: sim.vy + Math.cos(ang) * spd, life: 1.0, size: 3.5 + Math.random() * 4 });
+    }
+    if (relY < 45) {
+      for (let i = 0; i < 3; i++) {
+        sim.smoke.push({
+          x: sim.x + (Math.random() - 0.5) * 14, y: sim.platY + 1,
+          vx: (Math.random() - 0.5) * 38 + windVx * 0.6, vy: 2 + Math.random() * 8,
+          life: 1.0, size: 8 + Math.random() * 12
+        });
+      }
+    }
+  }
+  sim.particles.forEach(p => {
+    p.x += p.vx * dt; p.y += p.vy * dt;
+    if (p.y < sim.platY) { p.y = sim.platY; p.vx += (Math.random() - 0.5) * 55; p.vy = Math.abs(p.vy) * 0.25; }
+    p.life -= dt * 2.4;
+  });
+  sim.particles = sim.particles.filter(p => p.life > 0);
+  sim.smoke.forEach(s => { s.x += s.vx * dt; s.y += s.vy * dt; s.size += dt * 16; s.life -= dt * 0.85; });
+  sim.smoke = sim.smoke.filter(s => s.life > 0);
+  if (sim.path.length === 0 || Math.hypot(sim.x - sim.path[sim.path.length - 1].x, sim.y - sim.path[sim.path.length - 1].y) > 4) {
+    sim.path.push({ x: sim.x, y: sim.y });
+  }
+  if (sim.history.t.length === 0 || sim.t - sim.history.t[sim.history.t.length - 1] >= 0.08) {
+    sim.history.t.push(sim.t); sim.history.h.push(Math.max(0, relY));
+    sim.history.vy.push(sim.vy); sim.history.throttle.push(sim.throttle * 100);
+  }
+  if (sim.y <= sim.platY) {
+    sim.y = sim.platY; sim.landed = true; running = false;
+    document.getElementById('btnStart').textContent = 'Завершено'; evaluateLanding();
+  }
+}
+function evaluateLanding() {
+  const b = document.getElementById('statusBanner');
+  const dE = Math.abs(sim.x - sim.platX), sE = Math.abs(sim.vy), aD = Math.abs(sim.theta * 180 / Math.PI);
+  b.style.display = 'block';
+  if (dE <= 18 && sE <= 4.5 && aD <= 8.0) {
+    b.style.borderColor = '#22c55e'; b.style.color = '#4ade80';
+    b.innerHTML = `УСПЕШНАЯ ПОСАДКА НА ПЛАТФОРМУ!<br><span style="font-size:12px;font-weight:400;color:#e2e8f0">Точность: ${dE.toFixed(1)} м | Скорость: ${sE.toFixed(2)} м/с | Угол: ${aD.toFixed(1)}°</span>`;
+  } else if (dE > 22) {
+    b.style.borderColor = '#ef4444'; b.style.color = '#f87171';
+    b.innerHTML = `ПРОМАХ МИМО ПЛАТФОРМЫ<br><span style="font-size:12px;font-weight:400;color:#e2e8f0">Отклонение от центра: ${dE.toFixed(1)} м</span>`;
+  } else {
+    b.style.borderColor = '#f59e0b'; b.style.color = '#fbbf24';
+    b.innerHTML = `ЖЕСТКАЯ ПОСАДКА / АВАРИЯ ОПОР<br><span style="font-size:12px;font-weight:400;color:#e2e8f0">Скорость: ${sE.toFixed(2)} м/с | Угол: ${aD.toFixed(1)}°</span>`;
+  }
+}
+function updateTelemetry() {
+  const relY = Math.max(0, sim.y - sim.platY), relX = sim.x - sim.platX;
+  document.getElementById('telH').textContent = relY.toFixed(1) + ' м';
+  document.getElementById('telVy').textContent = sim.vy.toFixed(1) + ' м/с';
+  document.getElementById('telX').textContent = (relX >= 0 ? '+' : '') + relX.toFixed(1) + ' м';
+  document.getElementById('telAngle').textContent = (sim.theta * 180 / Math.PI).toFixed(1) + '°';
+  document.getElementById('telFuel').textContent = Math.round((sim.fuel / sim.fuelMax) * 100) + '%';
+  document.getElementById('telG').textContent = sim.gLoad.toFixed(2) + ' g';
+  document.getElementById('hudMass').textContent = Math.round(DRY_MASS + sim.fuel).toLocaleString('ru-RU') + ' кг';
+  document.getElementById('chValH').textContent = relY.toFixed(0) + ' м';
+  document.getElementById('chValV').textContent = sim.vy.toFixed(1) + ' м/с';
+  document.getElementById('chValT').textContent = Math.round(sim.throttle * 100) + '%';
+  const mT = sim.landed ? 'ЗАВЕРШЕНО' : (sim.engineStarted ? 'ТОРМОЖЕНИЕ (ЖРД)' : 'АЭРОДИНАМИЧЕСКИЙ СПУСК');
+  document.getElementById('hudLeft').innerHTML = `Режим: <b style="color:${sim.engineStarted ? '#f59e0b' : '#38bdf8'}">${mT}</b><br>Высота зажигания: <b>${sim.burnAlt.toFixed(0)} м</b>`;
+}
+function drawArrow(x1, y1, x2, y2, color, label) {
+  const ang = Math.atan2(y2 - y1, x2 - x1), len = Math.hypot(x2 - x1, y2 - y1);
+  if (len < 6) return;
+  ctx.save(); ctx.strokeStyle = color; ctx.fillStyle = color; ctx.lineWidth = 2.2;
+  ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(x2, y2);
+  ctx.lineTo(x2 - 8 * Math.cos(ang - 0.4), y2 - 8 * Math.sin(ang - 0.4));
+  ctx.lineTo(x2 - 8 * Math.cos(ang + 0.4), y2 - 8 * Math.sin(ang + 0.4));
+  ctx.closePath(); ctx.fill();
+  if (label) { ctx.font = 'bold 11px sans-serif'; ctx.fillText(label, x2 + 6, y2); }
+  ctx.restore();
+}
+function drawScene() {
+  const r = canvas.getBoundingClientRect();
+  if (canvas.width !== r.width || canvas.height !== r.height) { canvas.width = r.width; canvas.height = r.height; }
+  const W = canvas.width, H = canvas.height;
+  const hMax = Math.max(Number(document.getElementById('inH').value) + 85, 340);
+  const scale = (H - 95) / hMax, gY = H - 62, cX = W / 2;
+  const toX = mx => cX + mx * scale, toY = my => gY - my * scale;
+  const sky = ctx.createLinearGradient(0, 0, 0, gY);
+  sky.addColorStop(0, '#02040a'); sky.addColorStop(0.45, '#09152b'); sky.addColorStop(1, '#183b66');
+  ctx.fillStyle = sky; ctx.fillRect(0, 0, W, H);
+  stars.forEach(s => {
+    ctx.fillStyle = `rgba(255,255,255,${s.a * (0.7 + 0.3 * Math.sin(sim.t * 2 + s.x * 20))})`;
+    ctx.beginPath(); ctx.arc(s.x * W, s.y * gY, s.r, 0, Math.PI * 2); ctx.fill();
+  });
+  const wind = Number(document.getElementById('inWind').value);
+  clouds.forEach(c => {
+    const cx = (((c.x + sim.t * (c.spd + wind * 0.0004)) % 1.3 + 1.3) % 1.3 - 0.15) * W;
+    const cy = c.y * gY;
+    const cg = ctx.createRadialGradient(cx, cy, 5, cx, cy, c.w * 0.6);
+    cg.addColorStop(0, 'rgba(148, 185, 225, 0.16)'); cg.addColorStop(1, 'rgba(148, 185, 225, 0)');
+    ctx.fillStyle = cg; ctx.beginPath(); ctx.ellipse(cx, cy, c.w, c.h, 0, 0, Math.PI * 2); ctx.fill();
+  });
+  if (Math.abs(wind) > 1) {
+    ctx.strokeStyle = 'rgba(125, 211, 252, 0.14)'; ctx.lineWidth = 1.2;
+    windStreaks.forEach((ws, idx) => {
+      const sx = (((ws.x + sim.t * wind * 0.015) % 1 + 1) % 1) * W;
+      const sy = ws.y * gY + Math.sin(sim.t * 2 + idx) * 4;
+      ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(sx + ws.len * Math.sign(wind), sy); ctx.stroke();
+    });
+  }
+  ctx.strokeStyle = 'rgba(255,255,255,0.06)'; ctx.fillStyle = 'rgba(148,163,184,0.6)'; ctx.font = '11px monospace';
+  for (let alt = 100; alt <= hMax; alt += 100) {
+    const sy = toY(alt); ctx.beginPath(); ctx.moveTo(0, sy); ctx.lineTo(W, sy); ctx.stroke(); ctx.fillText(alt + ' м', 14, sy - 4);
+  }
+  if (!sim.engineStarted && sim.burnAlt > 0) {
+    const by = toY(sim.platY + sim.burnAlt);
+    ctx.save(); ctx.setLineDash([6, 6]); ctx.strokeStyle = 'rgba(245,158,11,0.65)';
+    ctx.beginPath(); ctx.moveTo(cX - 180, by); ctx.lineTo(cX + 180, by); ctx.stroke();
+    ctx.fillStyle = '#fbbf24'; ctx.fillText('Высота зажигания ЖРД', cX + 186, by + 4); ctx.restore();
+  }
+  if (document.getElementById('inTraj').checked) {
+    if (sim.path.length > 1) {
+      ctx.save(); ctx.strokeStyle = 'rgba(34, 197, 94, 0.55)'; ctx.lineWidth = 2;
+      ctx.beginPath();
+      sim.path.forEach((pt, i) => { if (i === 0) ctx.moveTo(toX(pt.x), toY(pt.y)); else ctx.lineTo(toX(pt.x), toY(pt.y)); });
+      ctx.stroke(); ctx.restore();
+    }
+    if (!sim.landed && sim.vy < -1) {
+      const tEst = Math.max(0, (sim.y - sim.platY) / Math.abs(sim.vy));
+      const predX = sim.x + sim.vx * tEst * 0.65;
+      ctx.save(); ctx.setLineDash([4, 4]); ctx.strokeStyle = 'rgba(56, 189, 248, 0.45)';
+      ctx.beginPath(); ctx.moveTo(toX(sim.x), toY(sim.y)); ctx.lineTo(toX(predX), toY(sim.platY)); ctx.stroke();
+      ctx.fillStyle = '#38bdf8'; ctx.beginPath(); ctx.arc(toX(predX), toY(sim.platY), 4, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    }
+  }
+  const seaGrad = ctx.createLinearGradient(0, gY, 0, H);
+  seaGrad.addColorStop(0, '#082f49'); seaGrad.addColorStop(1, '#020617');
+  ctx.fillStyle = seaGrad; ctx.fillRect(0, gY, W, H - gY);
+  ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 2; ctx.beginPath();
+  for (let px = 0; px <= W; px += 12) {
+    const wy = gY + Math.sin(px * 0.028 + sim.t * 2.8) * 2.5;
+    if (px === 0) ctx.moveTo(px, wy); else ctx.lineTo(px, wy);
+  }
+  ctx.stroke();
+  const pW = Math.max(76, 52 * scale);
+  ctx.save(); ctx.translate(toX(sim.platX), toY(sim.platY)); ctx.rotate(-sim.platAngle);
+  ctx.fillStyle = '#1e293b'; ctx.beginPath();
+  ctx.moveTo(-pW * 0.55, 0); ctx.lineTo(pW * 0.55, 0); ctx.lineTo(pW * 0.46, 14); ctx.lineTo(-pW * 0.46, 14); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#facc15'; ctx.fillRect(-pW * 0.52, -2, pW * 1.04, 2.5);
+  ctx.fillStyle = '#475569'; ctx.fillRect(-pW * 0.5, -9, 10, 7); ctx.fillRect(pW * 0.5 - 10, -9, 10, 7);
+  ctx.fillStyle = '#ef4444'; ctx.beginPath(); ctx.arc(-pW * 0.48, -10, 2, 0, Math.PI * 2); ctx.arc(pW * 0.48, -10, 2, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+  sim.smoke.forEach(s => {
+    ctx.fillStyle = `rgba(226, 232, 240, ${s.life * 0.28})`;
+    ctx.beginPath(); ctx.arc(toX(s.x), toY(s.y), s.size, 0, Math.PI * 2); ctx.fill();
+  });
+  sim.particles.forEach(p => {
+    ctx.fillStyle = `rgba(255, ${Math.round(130 + p.life * 125)}, 35, ${p.life * 0.85})`;
+    ctx.beginPath(); ctx.arc(toX(p.x), toY(p.y), p.size * Math.max(0.75, scale * 0.65), 0, Math.PI * 2); ctx.fill();
+  });
+  const rx = toX(sim.x), ry = toY(sim.y);
+  const rH = Math.max(46, ROCKET_HEIGHT * scale), rW = Math.max(9, ROCKET_WIDTH * scale * 1.65);
+  if (sim.throttle > 0) {
+    const glow = ctx.createRadialGradient(rx, ry + 10, 4, rx, ry + 10, rH * 1.4);
+    glow.addColorStop(0, `rgba(251, 146, 60, ${0.32 * sim.throttle})`); glow.addColorStop(1, 'rgba(251, 146, 60, 0)');
+    ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(rx, ry + 10, rH * 1.4, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.save(); ctx.translate(rx, ry); ctx.rotate(sim.theta);
+  const leg = Math.max(0, Math.min(1, (70 - (sim.y - sim.platY)) / 42));
+  if (leg > 0) {
+    const sp = rW * 1.85 * leg, topY = -rH * 0.24, botY = 2;
+    ctx.strokeStyle = '#cbd5e1'; ctx.lineWidth = 2.4;
+    ctx.beginPath(); ctx.moveTo(-rW / 2, topY); ctx.lineTo(-rW / 2 - sp, botY);
+    ctx.moveTo(rW / 2, topY); ctx.lineTo(rW / 2 + sp, botY); ctx.stroke();
+    ctx.strokeStyle = '#64748b'; ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.moveTo(-rW / 2, -rH * 0.08); ctx.lineTo(-rW / 2 - sp * 0.65, -rH * 0.06);
+    ctx.moveTo(rW / 2, -rH * 0.08); ctx.lineTo(rW / 2 + sp * 0.65, -rH * 0.06); ctx.stroke();
+  }
+  const bodyGrad = ctx.createLinearGradient(-rW / 2, 0, rW / 2, 0);
+  bodyGrad.addColorStop(0, '#94a3b8'); bodyGrad.addColorStop(0.32, '#ffffff');
+  bodyGrad.addColorStop(0.75, '#cbd5e1'); bodyGrad.addColorStop(1, '#475569');
+  ctx.fillStyle = bodyGrad; ctx.fillRect(-rW / 2, -rH, rW, rH);
+  ctx.fillStyle = '#0f172a'; ctx.fillRect(-rW / 2, -rH, rW, rH * 0.16);
+  ctx.fillRect(-rW / 2, -rH * 0.24, rW, rH * 0.06);
+  ctx.fillStyle = '#0284c7'; ctx.fillRect(-rW / 2, -rH * 0.62, rW, rH * 0.07);
+  ctx.fillStyle = '#64748b'; ctx.fillRect(-rW * 0.95, -rH * 0.87, rW * 1.9, 3);
+  ctx.save(); ctx.rotate(sim.gimbal);
+  ctx.fillStyle = sim.throttle > 0 ? '#9a3412' : '#334155';
+  ctx.beginPath(); ctx.moveTo(-rW * 0.34, 0); ctx.lineTo(rW * 0.34, 0); ctx.lineTo(rW * 0.52, 6); ctx.lineTo(-rW * 0.52, 6); ctx.closePath(); ctx.fill();
+  if (sim.throttle > 0) {
+    const fL = (24 + sim.throttle * 44) * (0.88 + Math.random() * 0.24);
+    const fg = ctx.createLinearGradient(0, 6, 0, 6 + fL);
+    fg.addColorStop(0, '#ffffff'); fg.addColorStop(0.25, '#fde047'); fg.addColorStop(0.65, '#f97316'); fg.addColorStop(1, 'rgba(239,68,68,0)');
+    ctx.fillStyle = fg;
+    ctx.beginPath(); ctx.moveTo(-rW * 0.46, 6); ctx.lineTo(rW * 0.46, 6); ctx.lineTo(0, 6 + fL); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.75)';
+    for (let d = 1; d <= 3; d++) {
+      const dy = 6 + fL * (d * 0.22), dw = rW * (0.32 - d * 0.07);
+      ctx.beginPath(); ctx.ellipse(0, dy, Math.max(1.5, dw), 2, 0, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+  ctx.restore(); ctx.restore();
+  if (document.getElementById('inVectors').checked) {
+    const midY = ry - rH * 0.5;
+    drawArrow(rx, midY, rx + sim.thrustVec.x * 0.00011, midY - sim.thrustVec.y * 0.00011, '#ef4444', 'F_тяг');
+    drawArrow(rx, midY, rx + sim.aeroVec.x * 0.0012, midY - sim.aeroVec.y * 0.0012, '#38bdf8', 'F_аэро');
+  }
+}
+function drawCharts() {
+  renderChart('chartH', sim.history.h, '#38bdf8', 0, Number(document.getElementById('inH').value));
+  renderChart('chartV', sim.history.vy, '#22c55e', -85, 5);
+  renderChart('chartT', sim.history.throttle, '#f59e0b', 0, 105);
+}
+function renderChart(id, data, color, minV, maxV) {
+  const c = document.getElementById(id), g = c.getContext('2d'), r = c.getBoundingClientRect();
+  if (c.width !== r.width || c.height !== r.height) { c.width = r.width; c.height = r.height; }
+  const W = c.width, H = c.height; g.clearRect(0, 0, W, H);
+  g.strokeStyle = 'rgba(255,255,255,0.05)'; g.lineWidth = 1;
+  for (let k = 1; k < 4; k++) { g.beginPath(); g.moveTo(0, (H / 4) * k); g.lineTo(W, (H / 4) * k); g.stroke(); }
+  if (data.length < 2) return;
+  g.beginPath();
+  data.forEach((v, i) => {
+    const x = (i / Math.max(1, data.length - 1)) * (W - 8) + 4;
+    const y = H - Math.max(0, Math.min(1, (v - minV) / (maxV - minV))) * (H - 10) - 5;
+    if (i === 0) g.moveTo(x, y); else g.lineTo(x, y);
+  });
+  g.strokeStyle = color; g.lineWidth = 2; g.stroke();
+  g.lineTo(W - 4, H - 5); g.lineTo(4, H - 5); g.closePath();
+  g.fillStyle = color + '22'; g.fill();
+}
+function loop(ts) {
+  if (!lastTime) lastTime = ts;
+  const el = Math.min(0.05, (ts - lastTime) / 1000); lastTime = ts;
+  if (running) {
+    for (let i = 0; i < 4; i++) stepPhysics(el / 4);
+    updateTelemetry(); drawScene(); drawCharts();
+  }
+  requestAnimationFrame(loop);
+}
+document.getElementById('btnStart').addEventListener('click', () => {
+  if (sim.landed) resetSim();
+  running = !running;
+  document.getElementById('btnStart').textContent = running ? 'Пауза' : 'Продолжить';
+});
+document.getElementById('btnReset').addEventListener('click', resetSim);
+window.addEventListener('resize', () => { drawScene(); drawCharts(); });
+resetSim(); requestAnimationFrame(loop);
+</script>
+</body>
+</html>
